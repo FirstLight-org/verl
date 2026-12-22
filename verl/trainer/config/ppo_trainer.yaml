@@ -179,6 +179,12 @@ trainer:
   # Whether to balance batch sizes across distributed workers
   balance_batch: True
 
+  # Give each training batch a canonical order before balancing: prompt uids come from the dataloader's
+  # prompt sequence instead of uuid4, and samples are sorted by (prompt, sample index within the group), so
+  # DP partitioning, micro-batch splits and gradient accumulation order do not depend on rollout completion
+  # order. Implied by actor_rollout_ref.rollout.full_determinism and by isoexec.enable.
+  deterministic_batch_order: False
+
   # Number of epochs in training
   total_epochs: 30
 
@@ -543,3 +549,11 @@ ray_kwargs:
 
   # Path to save Ray timeline JSON for performance profiling
   timeline_json_file: null
+
+# Optional IsoExec integration (requires the isoexec package). true selects IsoExec's Megatron engine,
+# vLLM Model Runner V2 server and isoexec_sync trainer together, plus the settings they require; see
+# isoexec.integrations.verl.config.
+isoexec:
+
+  # Whether to run the IsoExec integration
+  enable: false

@@ -56,6 +56,8 @@ def run_ppo(config, task_runner_class) -> None:
         os.environ["VERL_FULL_DETERMINISM"] = "1"
         os.environ["VLLM_BATCH_INVARIANT"] = "1"
         os.environ["PYTHONHASHSEED"] = str(rollout_cfg.seed)
+        # Deterministic Transformer Engine backward kernels (the Megatron engine also sets deterministic_mode).
+        os.environ["NVTE_ALLOW_NONDETERMINISTIC_ALGO"] = "0"
     if batch_invariant_requested(config):
         export_batch_invariant_env()
 
@@ -170,7 +172,10 @@ class TaskRunnerV1:
         import transfer_queue as tq
 
         from verl.trainer.ppo.v1 import get_trainer_cls
+        from verl.utils.misc.import_utils import import_external_libs
 
+        # External libraries may register trainers (register_trainer) as well as models and engines.
+        import_external_libs(OmegaConf.select(config, "actor_rollout_ref.model.external_lib", default=None))
         trainer_cls = get_trainer_cls(config.trainer.v1.trainer_mode)
 
         config.transfer_queue.enable = True
@@ -211,6 +216,12 @@ def main(config):
     """
     # Automatically set `config.trainer.device = npu` when running on Ascend NPU.
     auto_set_device(config)
+
+    # Optional IsoExec integration: one switch expands into its engine, rollout server and trainer settings.
+    if config.get("isoexec", {}).get("enable", False):
+        from isoexec.integrations.verl.config import apply as apply_isoexec
+
+        apply_isoexec(config)
 
     # validate config
     validate_config(

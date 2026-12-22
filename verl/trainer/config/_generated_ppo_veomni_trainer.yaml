@@ -977,6 +977,7 @@ transfer_queue:
       hard_pin: true
 trainer:
   balance_batch: true
+  deterministic_batch_order: false
   total_epochs: 30
   total_training_steps: null
   project_name: verl_examples
@@ -1085,3 +1086,5 @@ ray_kwargs:
     runtime_env:
       py_executable: null
   timeline_json_file: null
+isoexec:
+  enable: false
