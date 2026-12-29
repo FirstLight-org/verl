@@ -131,7 +131,7 @@ class StreamingDataloader:
         self.config = config
         self.trainer_mode = config.trainer.v1.trainer_mode
         self.global_steps = 0
-        # Prompts drawn so far; names prompts under trainer.deterministic_batch_order.
+        # Stable prompt IDs under rollout.full_determinism.
         self._prompt_sequence = 0
         self.train_dataset_size: int | None = None
         self.steps_per_epoch: int | None = None
@@ -472,7 +472,7 @@ class StreamingDataloader:
         if custom_loader:
             validate_custom_batch(batch_dict, split="train", batch_size=self.gen_batch_size)
         num_prompts = len(batch_dict["raw_prompt"])
-        if tq_schema.deterministic_batch_order(self.config):
+        if tq_schema.full_determinism_enabled(self.config):
             # Stable across runs: the prompt's position in the training stream.
             first = self._prompt_sequence
             self._prompt_sequence += num_prompts

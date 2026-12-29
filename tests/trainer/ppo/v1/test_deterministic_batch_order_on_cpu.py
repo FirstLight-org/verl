@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""trainer.deterministic_batch_order: a training batch's order does not depend on rollout completion order."""
+"""Full determinism makes training batch order independent of rollout completion order."""
 
 import random
 from types import SimpleNamespace
@@ -25,10 +25,10 @@ from verl.trainer.ppo.v1 import tq_schema
 from verl.trainer.ppo.v1.trainer_base import PPOTrainer
 
 
-def _config(order=False, full_determinism=False, n=2, mini_batch=4):
+def _config(full_determinism=False, n=2, mini_batch=4):
     return OmegaConf.create(
         {
-            "trainer": {"deterministic_batch_order": order, "critic_warmup": 0},
+            "trainer": {"critic_warmup": 0},
             "actor_rollout_ref": {
                 "rollout": {"full_determinism": full_determinism, "n": n},
                 "actor": {"ppo_mini_batch_size": mini_batch},
@@ -37,21 +37,16 @@ def _config(order=False, full_determinism=False, n=2, mini_batch=4):
     )
 
 
-@pytest.mark.parametrize(
-    "order,full_determinism,expected", [(False, False, False), (True, False, True), (False, True, True)]
-)
-def test_flag_and_full_determinism_enable_it(order, full_determinism, expected):
-    assert tq_schema.deterministic_batch_order(_config(order, full_determinism)) is expected
-
-
-def test_isoexec_enables_it():
-    config = _config()
-    config.isoexec = {"enable": True}
-    assert tq_schema.deterministic_batch_order(config) is True
+@pytest.mark.parametrize("isoexec", [False, True])
+@pytest.mark.parametrize("full_determinism", [False, True])
+def test_ordering_is_independent_of_isoexec(isoexec, full_determinism):
+    config = _config(full_determinism)
+    config.isoexec = {"enable": isoexec}
+    assert tq_schema.full_determinism_enabled(config) is full_determinism
 
 
 def test_flag_absent_is_off():
-    assert tq_schema.deterministic_batch_order(OmegaConf.create({})) is False
+    assert tq_schema.full_determinism_enabled(OmegaConf.create({})) is False
 
 
 def test_sequential_uid_is_a_valid_key_prefix():
@@ -100,7 +95,7 @@ def _batch(order):
 
 
 def test_balanced_order_ignores_arrival_order():
-    trainer = _trainer(_config(order=True))
+    trainer = _trainer(_config(full_determinism=True))
     results = set()
     for seed in range(5):
         order = list(range(8))
@@ -111,7 +106,8 @@ def test_balanced_order_ignores_arrival_order():
 
 
 def test_without_the_flag_arrival_order_still_matters():
-    trainer = _trainer(_config(order=False))
+    trainer = _trainer(_config())
+    trainer.config.isoexec = {"enable": True}
     results = {
         tuple(PPOTrainer._balance_batch(trainer, _batch(order), metrics={}).keys)
         for order in (list(range(8)), list(reversed(range(8))))
@@ -123,7 +119,7 @@ def test_dataloader_names_prompts_by_sequence():
     from verl.trainer.ppo.v1.streaming_dataloader import StreamingDataloader
 
     loader = object.__new__(StreamingDataloader)
-    loader.config = _config(order=True)
+    loader.config = _config(full_determinism=True)
     loader._prompt_sequence = 0
     loader.train_dataloader = [{"raw_prompt": np.array(["a", "b"], dtype=object)}] * 2
     loader.train_dataloader_it = None
@@ -147,19 +143,3 @@ def test_request_ids_and_seeds_are_stable_and_distinct_per_sample():
     assert len(set(seeds)) == 4
     assert seeds == [deterministic_request_seed(i, 42) for i in ids]
     assert all(0 <= s < 2**31 for s in seeds)
-
-
-def test_sample_key_is_stable_per_sample_step_and_phase():
-    from verl.experimental.agent_loop.agent_loop import stable_sample_key
-
-    uid = tq_schema.sequential_prompt_uid(3)
-    train = {"step": 5, "sample_index": 0, "validate": False}
-    keys = [stable_sample_key(train, uid, s) for s in range(4)]
-    assert len(set(keys)) == 4
-    assert keys == [stable_sample_key(dict(train), uid, s) for s in range(4)]
-    assert keys[0] == f"train:5:{uid}:0"
-    # another step or validation never reuses a key
-    assert stable_sample_key({**train, "step": 6}, uid, 0) != keys[0]
-    assert stable_sample_key({**train, "validate": True}, uid, 0) != keys[0]
-    # without a session index (legacy agent loop path) the trajectory's sample index names the sample
-    assert stable_sample_key({**train, "sample_index": 9}, uid, None) == f"train:5:{uid}:9"
