@@ -22,7 +22,8 @@ top_k: -1
 # Top-p sampling parameter. Default 1.0.
 top_p: 1
 
-# Whether to enable full determinism for reproducibility in rollout.
+# Enable deterministic rollout. The V1 trainer also assigns stable prompt IDs
+# and sorts samples before balancing so rollout completion order does not affect training.
 # See https://pytorch.org/docs/stable/notes/randomness.html for details.
 full_determinism: false
 

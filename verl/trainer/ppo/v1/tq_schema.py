@@ -56,15 +56,10 @@ def parse_trajectory_key(key: str) -> tuple[str, int, int] | None:
     return parts[0], int(parts[1]), int(parts[2])
 
 
-def deterministic_batch_order(config) -> bool:
-    """Whether batches take the canonical (prompt, sample index) order (``trainer.deterministic_batch_order``)."""
+def full_determinism_enabled(config) -> bool:
     from omegaconf import OmegaConf
 
-    return bool(
-        OmegaConf.select(config, "trainer.deterministic_batch_order", default=False)
-        or OmegaConf.select(config, "actor_rollout_ref.rollout.full_determinism", default=False)
-        or OmegaConf.select(config, "isoexec.enable", default=False)
-    )
+    return bool(OmegaConf.select(config, "actor_rollout_ref.rollout.full_determinism", default=False))
 
 
 def sequential_prompt_uid(sequence: int) -> str:
